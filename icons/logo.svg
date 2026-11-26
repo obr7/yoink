@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128">
+  <!-- Yoink: a cartoon hand reaching in from the top and snatching a picture. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5757ee"/>
+      <stop offset="1" stop-color="#9b5cf6"/>
+    </linearGradient>
+    <clipPath id="clip"><rect width="128" height="128" rx="29"/></clipPath>
+
+    <!-- The thumb sits behind the picture; fingers and palm sit in front. -->
+    <rect id="thumb" x="30" y="40" width="15" height="34" rx="7.5" transform="rotate(32 37 44)"/>
+    <g id="hand">
+      <rect x="50" y="-20" width="32" height="50" rx="6"/>
+      <rect x="37" y="22" width="58" height="36" rx="16"/>
+      <rect x="37" y="40" width="13.5" height="38" rx="6.75"/>
+      <rect x="51.5" y="40" width="14" height="47" rx="7"/>
+      <rect x="66.5" y="40" width="14" height="45" rx="7"/>
+      <rect x="81.5" y="40" width="13.5" height="35" rx="6.75"/>
+    </g>
+    <rect id="photo" x="33" y="70" width="64" height="48" rx="8"/>
+  </defs>
+
+  <rect width="128" height="128" rx="29" fill="url(#tile)"/>
+
+  <g clip-path="url(#clip)">
+    <!-- speed lines: the picture is being pulled up and away -->
+    <g stroke="#ffffff" stroke-width="5" stroke-linecap="round" opacity=".55">
+      <path d="M17 98v14M112 94v16M9 78v8"/>
+    </g>
+
+    <g transform="rotate(-8 64 64)">
+      <use xlink:href="#thumb" fill="none" stroke="#1a1a3d" stroke-width="9" stroke-linejoin="round"/>
+      <use xlink:href="#thumb" fill="#ffffff"/>
+
+      <!-- the picture -->
+      <g transform="rotate(6 65 94)">
+        <use xlink:href="#photo" fill="none" stroke="#1a1a3d" stroke-width="9" stroke-linejoin="round"/>
+        <use xlink:href="#photo" fill="#ffd84a"/>
+        <circle cx="86" cy="89" r="5" fill="#ffffff"/>
+        <path d="M37 114l16-17 11 10 9-8 20 15z" fill="#ff8a3c"/>
+      </g>
+
+      <!-- outline pass, then white fill on top, so the hand reads as one shape -->
+      <use xlink:href="#hand" fill="none" stroke="#1a1a3d" stroke-width="9" stroke-linejoin="round"/>
+      <use xlink:href="#hand" fill="#ffffff"/>
+      <!-- lines between the fingers -->
+      <g stroke="#1a1a3d" stroke-width="3.5" stroke-linecap="round">
+        <path d="M50.8 56v20M66 56v27M81 56v17"/>
+      </g>
+      <!-- cuff -->
+      <rect x="46" y="5" width="40" height="13" rx="5" fill="#ffd84a" stroke="#1a1a3d" stroke-width="4.5"/>
+    </g>
+  </g>
+</svg>

@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yoink · Stream download</title>
+<link rel="icon" href="icons/icon32.png">
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { font-size: 14px; min-height: 100vh;
+         background: radial-gradient(900px 420px at 50% -120px, var(--accent-soft), transparent 70%), var(--bg); }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 48px 16px 64px; display: grid; gap: 16px; }
+
+  .head { display: flex; align-items: center; gap: 12px; animation: rise .4s var(--ease) both; }
+  .head .logo-img { width: 44px; height: 44px; }
+  .head h1 { font-size: 20px; margin: 0; letter-spacing: -.02em; }
+  .head .sub { color: var(--muted); font-size: 12px; }
+  .src { color: var(--faint); font-size: 11.5px; word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2;
+         -webkit-box-orient: vertical; overflow: hidden; animation: fade .5s var(--ease) both; }
+
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+           display: grid; gap: 14px; box-shadow: var(--shadow-sm); animation: rise .4s var(--ease) both; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .label { color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; margin-bottom: 6px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+  /* loading */
+  .loading { display: flex; align-items: center; gap: 10px; color: var(--muted); }
+  .spinner { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--accent);
+             animation: spin .7s linear infinite; }
+
+  /* quality choices */
+  #qualities { display: grid; gap: 6px; }
+  #qualities > .muted { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+  label.opt { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 11px;
+              cursor: pointer; font-variant-numeric: tabular-nums; animation: rise .35s var(--ease) both;
+              transition: border-color .18s, background .18s, transform .18s var(--ease); }
+  label.opt:nth-child(3) { animation-delay: 40ms; } label.opt:nth-child(4) { animation-delay: 80ms; }
+  label.opt:nth-child(5) { animation-delay: 120ms; } label.opt:nth-child(n+6) { animation-delay: 160ms; }
+  label.opt:hover { border-color: var(--faint); transform: translateX(2px); }
+  label.opt:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  label.opt input { appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 50%; border: 1.5px solid var(--faint);
+                    flex: none; transition: border-color .18s, border-width .2s var(--spring); }
+  label.opt input:checked { border: 5px solid var(--accent); }
+
+  .btn.big { padding: 10px 18px; font-size: 14px; border-radius: 11px; }
+
+  /* progress */
+  .prog-top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  #stage { font-weight: 600; }
+  #pct { font-size: 28px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums;
+         background: linear-gradient(135deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; color: transparent; }
+  progress { appearance: none; width: 100%; height: 10px; border: 0; border-radius: 99px; overflow: hidden; background: var(--surface-2); }
+  progress::-webkit-progress-bar { background: var(--surface-2); }
+  progress::-webkit-progress-value { border-radius: 99px; background: linear-gradient(90deg, var(--accent), var(--accent-2));
+                                     transition: width .45s var(--ease); }
+  #stats { font-variant-numeric: tabular-nums; }
+
+  /* result */
+  .done-head { display: flex; align-items: center; gap: 10px; font-size: 16px; font-weight: 700; }
+  .done-head .ring { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+                     background: var(--ok); animation: pop .45s var(--spring); }
+  .done-head .ring svg { font-size: 17px; stroke-width: 3; stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .4s .2s var(--ease) forwards; }
+  .done-head.bad .ring { background: var(--err); }
+  .done-head.bad .ring svg { stroke-dasharray: none; stroke-dashoffset: 0; animation: none; }
+  .file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .err { color: var(--err); font-weight: 600; }
+  code { background: var(--surface-2); border: 1px solid var(--border); border-radius: 7px; padding: 3px 7px;
+         font: 12px/1.5 "Cascadia Code", Consolas, monospace; word-break: break-all; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <img class="logo-img" src="icons/logo.svg" alt="">
+      <div>
+        <h1>Download stream</h1>
+        <div class="sub">Yoink joins the pieces into one file</div>
+      </div>
+    </div>
+    <div class="src" id="src"></div>
+
+    <div class="panel" id="loading"><div class="loading"><span class="spinner"></span> Reading playlist…</div></div>
+
+    <div class="panel" id="setup" hidden>
+      <div id="info" class="muted"></div>
+      <div id="qualities"></div>
+      <div>
+        <div class="label">File name</div>
+        <label class="field"><input type="text" id="name" spellcheck="false" aria-label="File name"></label>
+      </div>
+      <div class="row">
+        <button class="btn primary big" id="start">
+          <svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+          Choose folder and download
+        </button>
+      </div>
+      <div class="muted">You pick a folder once and the video is written there piece by piece,
+        so even long videos don't fill up memory. Keep this tab open until it finishes.</div>
+    </div>
+
+    <div class="panel" id="progressPanel" hidden>
+      <div class="prog-top"><div id="stage"></div><div id="pct">0%</div></div>
+      <progress id="bar" max="1" value="0"></progress>
+      <div class="muted" id="stats"></div>
+      <div class="row"><button class="btn" id="cancel">Cancel</button></div>
+    </div>
+
+    <div class="panel" id="result" hidden></div>
+  </div>
+  <script src="dash.js"></script>
+  <script src="downloader.js"></script>
+</body>
+</html>

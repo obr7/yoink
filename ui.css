@@ -1,0 +1,79 @@
+/* Shared look for the popup and the downloader tab: colors, type, buttons, motion. */
+
+:root {
+  --bg: #f5f5f8; --surface: #ffffff; --surface-2: #ececf2; --text: #15161a; --muted: #666a77; --faint: #9a9eaa;
+  --border: #e1e2e9; --accent: #5757ee; --accent-2: #8b5cf6; --accent-soft: #5757ee1f; --on-accent: #ffffff;
+  --warn: #b45309; --ok: #15803d; --err: #c0262d;
+  --shadow: 0 6px 20px #15161a1a; --shadow-sm: 0 1px 3px #15161a1f;
+  --ease: cubic-bezier(.2, .8, .2, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e0f13; --surface: #17181e; --surface-2: #22232c; --text: #f1f2f6; --muted: #9a9dab; --faint: #6a6d7a;
+    --border: #2b2c37; --accent: #7c7cff; --accent-2: #a78bfa; --accent-soft: #7c7cff2e; --on-accent: #ffffff;
+    --warn: #fbbf24; --ok: #4ade80; --err: #f87171;
+    --shadow: 0 10px 28px #000000a0; --shadow-sm: 0 1px 3px #00000080;
+    color-scheme: dark;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+       font: 13px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+
+svg { width: 1em; height: 1em; fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- buttons ---------- */
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+       font: inherit; font-weight: 600; border-radius: 9px; padding: 7px 13px; cursor: pointer;
+       border: 1px solid var(--border); background: var(--surface); color: var(--text);
+       transition: transform .18s var(--ease), box-shadow .18s var(--ease), background .18s, border-color .18s, opacity .18s; }
+.btn:hover:not(:disabled) { border-color: var(--faint); transform: translateY(-1px); }
+.btn:active:not(:disabled) { transform: scale(.96); transition-duration: .06s; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn svg { font-size: 15px; }
+
+.btn.primary { border: 0; color: var(--on-accent);
+               background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 6px 18px var(--accent-soft), 0 2px 6px var(--accent-soft); }
+.btn.small { font-size: 11px; padding: 4px 8px; border-radius: 7px; }
+
+/* ---------- text fields ---------- */
+
+.field { display: flex; align-items: center; gap: 7px; background: var(--surface); border: 1px solid var(--border);
+         border-radius: 9px; padding: 0 10px; color: var(--muted); transition: border-color .18s, box-shadow .18s; }
+.field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--text); font: inherit; padding: 7px 0; }
+.field svg { font-size: 15px; }
+
+/* ---------- brand ---------- */
+
+.logo { width: 28px; height: 28px; border-radius: 9px; display: grid; place-items: center; flex: none; color: #fff;
+        background: linear-gradient(135deg, var(--accent), var(--accent-2)); box-shadow: 0 4px 12px var(--accent-soft); }
+.logo svg { font-size: 16px; stroke-width: 2.2; }
+
+/* The Yoink hand: it does a quick snatch when the page opens and when hovered. */
+.logo-img { width: 30px; height: 30px; flex: none; display: block; animation: yoink .6s .15s var(--spring) both; }
+.logo-img:hover { animation: yoink-again .5s var(--spring); }
+@keyframes yoink { 0% { opacity: 0; transform: translateY(-10px) rotate(-12deg); } 55% { opacity: 1; transform: translateY(3px) rotate(4deg); } 100% { opacity: 1; transform: none; } }
+@keyframes yoink-again { 0%, 100% { transform: none; } 40% { transform: translateY(3px) rotate(4deg); } 70% { transform: translateY(-4px) rotate(-6deg); } }
+
+/* ---------- motion ---------- */
+
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes shimmer { to { background-position: -200% 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
+}

@@ -1,0 +1,10 @@
+# OS and editor clutter
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# never part of the extension
+brag-output/
+*.zip

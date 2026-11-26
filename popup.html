@@ -1,0 +1,155 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ui.css">
+<style>
+  body { width: 680px; height: 590px; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* ---------- header ---------- */
+  header { padding: 12px 14px 10px; display: grid; gap: 10px; background: var(--surface);
+           border-bottom: 1px solid var(--border); animation: fade .3s var(--ease); }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .title { display: grid; line-height: 1.2; min-width: 0; flex: 1; }
+  .title b { font-size: 14px; letter-spacing: -.01em; }
+  .title span { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar { display: flex; gap: 10px; align-items: center; }
+  .bar .field { flex: 1; min-width: 0; }
+
+  /* switch */
+  .switch-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; }
+  .switch { appearance: none; width: 30px; height: 18px; border-radius: 99px; background: var(--surface-2);
+            border: 1px solid var(--border); position: relative; cursor: pointer; margin: 0; transition: background .2s, border-color .2s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%;
+                   background: var(--faint); transition: transform .25s var(--spring), background .2s; }
+  .switch:checked { background: var(--accent); border-color: var(--accent); }
+  .switch:checked::after { transform: translateX(12px); background: #fff; }
+
+  /* segmented tabs with a sliding pill */
+  .tabs { position: relative; display: flex; padding: 3px; background: var(--surface-2); border-radius: 10px; flex: none; }
+  .tabs .ind { position: absolute; top: 3px; left: 0; height: calc(100% - 6px); width: 0; border-radius: 8px;
+               background: var(--surface); box-shadow: var(--shadow-sm);
+               transition: transform .32s var(--ease), width .32s var(--ease); }
+  .tabs button { position: relative; z-index: 1; display: flex; align-items: center; gap: 5px; border: 0; background: none;
+                 font: inherit; font-weight: 600; font-size: 12px; color: var(--muted); padding: 5px 10px; border-radius: 8px;
+                 cursor: pointer; transition: color .2s; }
+  .tabs button:hover { color: var(--text); }
+  .tabs button.on { color: var(--text); }
+  .tabs button.zero { opacity: .5; }
+  .tabs .n { font-size: 10px; font-weight: 700; min-width: 16px; padding: 0 4px; border-radius: 99px; line-height: 16px;
+             background: var(--surface-2); color: var(--muted); transition: background .2s, color .2s; }
+  .tabs button.on .n { background: var(--accent-soft); color: var(--accent); }
+
+  /* ---------- grid ---------- */
+  main { flex: 1; overflow-y: auto; padding: 12px 14px; display: grid; grid-template-columns: repeat(4, 1fr);
+         gap: 10px; align-content: start; scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+
+  .card { position: relative; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border);
+          border-radius: 12px; overflow: hidden;
+          animation: rise .38s var(--ease) both; animation-delay: calc(var(--i, 0) * 24ms);
+          transition: transform .22s var(--ease), box-shadow .22s var(--ease), border-color .2s; }
+  .card:hover { transform: translateY(-2px); box-shadow: var(--shadow); border-color: var(--faint); }
+  .card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), 0 6px 18px var(--accent-soft); }
+
+  .thumb { position: relative; aspect-ratio: 4 / 3; background: var(--surface-2); overflow: hidden; cursor: pointer; }
+  .card.locked .thumb { cursor: default; }
+  .thumb .media { width: 100%; height: 100%; display: grid; place-items: center;
+                  transition: transform .3s var(--ease), border-radius .3s var(--ease); }
+  .thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; animation: fade .4s var(--ease); }
+  .card:hover .thumb .media { transform: scale(1.05); }
+  .card.sel .thumb .media { transform: scale(.88); border-radius: 8px; overflow: hidden; }
+  .thumb .glyph { font-size: 30px; color: var(--faint); display: grid; }
+  .thumb .glyph svg { stroke-width: 1.4; }
+
+  .badge, .chip { position: absolute; font-size: 9px; font-weight: 700; letter-spacing: .04em; padding: 2px 6px;
+                  border-radius: 6px; color: #fff; background: #000000a6; backdrop-filter: blur(6px); pointer-events: none; }
+  .badge { top: 7px; right: 7px; text-transform: uppercase; }
+  .chip { bottom: 7px; right: 7px; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+  .badge.stream { background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+
+  .check { position: absolute; top: 7px; left: 7px; width: 22px; height: 22px; border-radius: 50%; padding: 0; cursor: pointer;
+           display: grid; place-items: center; color: transparent; background: #00000059; border: 1.5px solid #ffffffd9;
+           backdrop-filter: blur(6px); opacity: 0; transform: scale(.8);
+           transition: opacity .18s, transform .22s var(--spring), background .18s, border-color .18s; }
+  .check svg { font-size: 13px; stroke-width: 3; }
+  .card:hover .check, .check:focus-visible { opacity: 1; transform: none; }
+  .card.sel .check { opacity: 1; background: var(--accent); border-color: var(--accent); color: #fff; animation: pop .32s var(--spring); }
+  .card.locked .check { display: none; }
+
+  .flash { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 30px;
+           background: #000000b3; animation: flash 1.1s var(--ease) forwards; pointer-events: none; }
+  .flash svg { stroke-width: 2.6; animation: pop .4s var(--spring); }
+  .flash.bad { background: #c0262dcc; }
+  @keyframes flash { 0% { opacity: 0; } 15%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+  .meta { padding: 8px 9px 6px; display: grid; gap: 1px; min-width: 0; }
+  .meta .name { font-weight: 600; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .info { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .note { color: var(--warn); font-size: 11px; margin-top: 3px; line-height: 1.35; }
+  .actions { display: flex; gap: 5px; padding: 2px 8px 8px; margin-top: auto; }
+  .actions .btn { flex: 1; white-space: nowrap; }
+
+  /* loading placeholders */
+  .skel { pointer-events: none; }
+  .skel .thumb, .skel .line { background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%);
+                              background-size: 200% 100%; animation: shimmer 1.3s linear infinite; }
+  .skel .line { height: 9px; border-radius: 5px; margin: 9px 9px 0; }
+  .skel .line.short { width: 55%; margin-bottom: 12px; }
+
+  .empty { grid-column: 1 / -1; display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--muted);
+           padding: 70px 40px 0; animation: rise .4s var(--ease) both; }
+  .empty .glyph { font-size: 34px; color: var(--faint); width: 64px; height: 64px; border-radius: 20px; background: var(--surface-2);
+                  display: grid; place-items: center; margin-bottom: 6px; }
+  .empty b { color: var(--text); font-size: 14px; }
+
+  /* ---------- footer ---------- */
+  footer { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--surface);
+           border-top: 1px solid var(--border); }
+  #status { flex: 1; min-width: 0; color: var(--muted); font-size: 11.5px; line-height: 1.35; }
+  #status.swap { animation: rise .3s var(--ease); }
+  #status.ok { color: var(--ok); }
+  #status.err { color: var(--err); }
+  .count { min-width: 18px; padding: 0 5px; border-radius: 99px; background: #ffffff38; font-size: 11px; line-height: 18px;
+           font-variant-numeric: tabular-nums; }
+  .count:empty { display: none; }
+  .count.bump { animation: pop .3s var(--spring); }
+</style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="logo-img" src="icons/logo.svg" alt="">
+      <div class="title"><b>Yoink</b><span id="host">Scanning page…</span></div>
+      <label class="switch-row"><input type="checkbox" class="switch" id="hideSmall" checked> Hide tiny images</label>
+    </div>
+    <div class="bar">
+      <div class="tabs" id="tabs"></div>
+      <label class="field" title="Saved inside your Downloads folder">
+        <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+        <input type="text" id="folder" spellcheck="false" aria-label="Save folder">
+      </label>
+    </div>
+  </header>
+
+  <main id="grid">
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+    <div class="card skel"><div class="thumb"></div><div class="line"></div><div class="line short"></div></div>
+  </main>
+
+  <footer>
+    <div id="status">Tip: play a video first so its files can be seen, then reopen this popup.</div>
+    <button class="btn" id="selectAll">Select all</button>
+    <button class="btn primary" id="download" disabled>
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+      Download <span class="count" id="dlCount"></span>
+    </button>
+  </footer>
+  <script src="popup.js"></script>
+</body>
+</html>
