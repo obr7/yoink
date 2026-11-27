@@ -5,8 +5,9 @@ const params = new URLSearchParams(location.search);
 const SRC = params.get('url');
 const PAGE = params.get('page') || '';
 const TITLE = params.get('title') || 'video';
-const PARALLEL = 6;
-const RETRIES = 3;
+const MAX_PARALLEL = 6;  // pieces fetched at once, until a server asks for less
+const RETRIES = 3;       // tries for an ordinary failure
+const SLOW_RETRIES = 8;  // extra patience when the server says "slow down" (HTTP 429 / 503)
 
 const $ = (id) => document.getElementById(id);
 let cancelled = false;
@@ -72,21 +73,68 @@ function parse(text, base) {
 
 // ---------- network ----------
 
+// Rate limiting. When a server answers "too many requests", every request pauses
+// for as long as the server asks, and fewer pieces are fetched at once from then on.
+let parallel = MAX_PARALLEL;
+let pauseUntil = 0;
+let slowNote = '';
+
+const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
+
+// How long to wait after a "slow down" answer. The server's Retry-After header wins
+// (seconds, or a date); otherwise wait 2s, 4s, 8s... Always between 1s and 60s.
+function retryAfterMs(header, attempt, now = Date.now()) {
+  let ms = NaN;
+  if (header && /^\s*\d+(\.\d+)?\s*$/.test(header)) ms = parseFloat(header) * 1000;
+  else if (header) ms = Date.parse(header) - now;
+  if (!isFinite(ms) || ms <= 0) ms = 2000 * 2 ** (attempt - 1);
+  return Math.min(60000, Math.max(1000, ms));
+}
+
+function slowDown(ms) {
+  pauseUntil = Math.max(pauseUntil, Date.now() + ms);
+  parallel = Math.max(1, Math.floor(parallel / 2));
+  slowNote = `slowed to ${parallel} at a time at the server's request`;
+  const stage = $('stage');
+  if (stage) stage.textContent = `The server asked Yoink to slow down. Waiting ${Math.ceil(ms / 1000)}s…`;
+}
+
+async function waitForPause() {
+  let waited = false;
+  while (Date.now() < pauseUntil) {
+    if (cancelled) throw new Error('cancelled');
+    waited = true;
+    await sleep(Math.min(250, pauseUntil - Date.now()));
+  }
+  // Don't let every waiting request fire in the same instant.
+  if (waited) await sleep(Math.random() * 600);
+}
+
 async function fetchWithRetry(url, range, as) {
-  let lastErr;
-  for (let i = 0; i < RETRIES; i++) {
+  let lastErr, failures = 0, slowDowns = 0;
+  while (failures < RETRIES && slowDowns < SLOW_RETRIES) {
+    await waitForPause();
     if (cancelled) throw new Error('cancelled');
     try {
       const headers = range ? { Range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {};
       const r = await fetch(url, { headers, credentials: 'include' });
+      if (r.status === 429 || r.status === 503) {
+        slowDowns++;
+        lastErr = new Error(`HTTP ${r.status}`);
+        slowDown(retryAfterMs(r.headers.get('retry-after'), slowDowns));
+        continue;
+      }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return as === 'text' ? await r.text() : new Uint8Array(await r.arrayBuffer());
     } catch (e) {
       lastErr = e;
-      await new Promise((res) => setTimeout(res, 800 * (i + 1)));
+      failures++;
+      await sleep(800 * failures);
     }
   }
-  throw new Error(`${lastErr.message} while fetching ${url}`);
+  const hint = slowDowns >= SLOW_RETRIES
+    ? ' The server kept asking Yoink to slow down. Wait a few minutes, then try again.' : '';
+  throw new Error(`${lastErr.message} while fetching ${url}.${hint}`);
 }
 
 // Many video hosts refuse requests that don't look like they come from their own page.
@@ -201,6 +249,14 @@ function setProgress(fraction) {
   $('pct').textContent = `${Math.floor(fraction * 100)}%`;
 }
 
+function showStats(done, total, bytes, started) {
+  const elapsed = (Date.now() - started) / 1000;
+  const eta = (elapsed / done) * (total - done);
+  setProgress(done / total);
+  $('stats').textContent = `${done} / ${total} pieces · ${fmtBytes(bytes)} · ${fmtBytes(bytes / elapsed)}/s` +
+    (eta > 1 ? ` · about ${fmtTime(eta)} left` : '') + (slowNote ? ` · ${slowNote}` : '');
+}
+
 function fmtTime(s) {
   if (!isFinite(s) || s <= 0) return '';
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = Math.round(s % 60);
@@ -228,18 +284,14 @@ async function downloadPlaylist(url, dir, baseName, label) {
       await out.write(init);
       bytes += init.length;
     }
-    for (let i = 0; i < total; i += PARALLEL) {
-      const batch = pl.segments.slice(i, i + PARALLEL);
+    for (let done = 0; done < total;) {
+      const batch = pl.segments.slice(done, done + parallel); // batch size shrinks if the server asks
       const chunks = await Promise.all(batch.map(async (s) => decrypt(await fetchWithRetry(s.url, s.range), s)));
       for (const c of chunks) { await out.write(c); bytes += c.length; }
+      done += batch.length;
 
-      const done = Math.min(i + PARALLEL, total);
-      const elapsed = (Date.now() - started) / 1000;
-      const eta = (elapsed / done) * (total - done);
       $('stage').textContent = `Downloading ${label}${pl.ended ? '' : ' (live stream: saving what exists so far)'}`;
-      setProgress(done / total);
-      $('stats').textContent = `${done} / ${total} pieces · ${fmtBytes(bytes)} · ${fmtBytes(bytes / elapsed)}/s` +
-        (eta > 1 ? ` · about ${fmtTime(eta)} left` : '');
+      showStats(done, total, bytes, started);
     }
     $('stage').textContent = `Finishing ${label}…`;
     await out.close();
@@ -262,18 +314,14 @@ async function downloadTrack(track, dir, fileName, label) {
       await out.write(init);
       bytes += init.length;
     }
-    for (let i = 0; i < total; i += PARALLEL) {
-      const batch = track.segments.slice(i, i + PARALLEL);
+    for (let done = 0; done < total;) {
+      const batch = track.segments.slice(done, done + parallel); // batch size shrinks if the server asks
       const chunks = await Promise.all(batch.map((s) => fetchWithRetry(s.url, s.range)));
       for (const c of chunks) { await out.write(c); bytes += c.length; }
+      done += batch.length;
 
-      const done = Math.min(i + PARALLEL, total);
-      const elapsed = (Date.now() - started) / 1000;
-      const eta = (elapsed / done) * (total - done);
       $('stage').textContent = `Downloading ${label}`;
-      setProgress(done / total);
-      $('stats').textContent = `${done} / ${total} pieces · ${fmtBytes(bytes)} · ${fmtBytes(bytes / elapsed)}/s` +
-        (eta > 1 ? ` · about ${fmtTime(eta)} left` : '');
+      showStats(done, total, bytes, started);
     }
     $('stage').textContent = `Finishing ${label}…`;
     await out.close();
