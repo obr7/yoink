@@ -8,6 +8,7 @@ const TITLE = params.get('title') || 'video';
 const MAX_PARALLEL = 6;  // pieces fetched at once, until a server asks for less
 const RETRIES = 3;       // tries for an ordinary failure
 const SLOW_RETRIES = 8;  // extra patience when the server says "slow down" (HTTP 429 / 503)
+const BLOCK_RETRIES = 2; // a 403 after good pieces is usually a deliberate gate — probe briefly, don't grind
 
 const $ = (id) => document.getElementById(id);
 let cancelled = false;
@@ -112,23 +113,30 @@ async function waitForPause() {
 }
 
 async function fetchWithRetry(url, range, as) {
-  let lastErr, failures = 0, slowDowns = 0;
-  while (failures < RETRIES && slowDowns < SLOW_RETRIES) {
+  let lastErr, failures = 0, slowDowns = 0, blocks = 0;
+  while (failures < RETRIES && slowDowns < SLOW_RETRIES && blocks < BLOCK_RETRIES) {
     await waitForPause();
     if (cancelled) throw new Error('cancelled');
     try {
       const headers = range ? { Range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {};
       const r = await fetch(url, { headers, credentials: 'include' });
-      // 429/503 is an outright "too many requests". A 403/401/410 that arrives *after*
-      // pieces were already coming through is the same thing in disguise: the server was
-      // serving us, then throttled the session. Either way, slow down and keep going —
-      // only a 403 on the very first request is a real block (expired or forbidden link).
-      const throttled = r.status === 429 || r.status === 503
-        || ((r.status === 403 || r.status === 401 || r.status === 410) && succeeded > 0);
-      if (throttled) {
+      // 429/503 is an outright "too many requests": be patient, pause as long as asked.
+      if (r.status === 429 || r.status === 503) {
         slowDowns++;
         lastErr = new Error(`HTTP ${r.status}`);
         slowDown(retryAfterMs(r.headers.get('retry-after'), slowDowns));
+        continue;
+      }
+      // A 403/401/410 *after* pieces were already flowing can be a brief throttle, but is
+      // usually a deliberate block that waiting never clears (a site that only releases the
+      // video as far as it has really played). Probe a couple of times with a short pause,
+      // then give up fast with an honest message instead of grinding through long back-offs.
+      if ((r.status === 403 || r.status === 401 || r.status === 410) && succeeded > 0) {
+        blocks++;
+        lastErr = new Error(`HTTP ${r.status}`);
+        const stage = $('stage');
+        if (stage) stage.textContent = 'The server blocked the next piece — checking whether it clears…';
+        await sleep(1500 * blocks);
         continue;
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
