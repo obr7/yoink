@@ -78,6 +78,7 @@ function parse(text, base) {
 let parallel = MAX_PARALLEL;
 let pauseUntil = 0;
 let slowNote = '';
+let succeeded = 0; // pieces fetched OK so far — tells a real block apart from a throttle
 
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 
@@ -118,13 +119,20 @@ async function fetchWithRetry(url, range, as) {
     try {
       const headers = range ? { Range: `bytes=${range.offset}-${range.offset + range.length - 1}` } : {};
       const r = await fetch(url, { headers, credentials: 'include' });
-      if (r.status === 429 || r.status === 503) {
+      // 429/503 is an outright "too many requests". A 403/401/410 that arrives *after*
+      // pieces were already coming through is the same thing in disguise: the server was
+      // serving us, then throttled the session. Either way, slow down and keep going —
+      // only a 403 on the very first request is a real block (expired or forbidden link).
+      const throttled = r.status === 429 || r.status === 503
+        || ((r.status === 403 || r.status === 401 || r.status === 410) && succeeded > 0);
+      if (throttled) {
         slowDowns++;
         lastErr = new Error(`HTTP ${r.status}`);
         slowDown(retryAfterMs(r.headers.get('retry-after'), slowDowns));
         continue;
       }
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      succeeded++;
       return as === 'text' ? await r.text() : new Uint8Array(await r.arrayBuffer());
     } catch (e) {
       lastErr = e;
@@ -132,8 +140,16 @@ async function fetchWithRetry(url, range, as) {
       await sleep(800 * failures);
     }
   }
-  const hint = slowDowns >= SLOW_RETRIES
-    ? ' The server kept asking Yoink to slow down. Wait a few minutes, then try again.' : '';
+  const forbidden = /HTTP (401|403|410)/.test(lastErr.message);
+  let hint = '';
+  if (forbidden && succeeded > 0)
+    // Let us fetch a while, then blocked at a fixed point that waiting doesn't clear:
+    // the server only hands out video as far as it has actually been played.
+    hint = ' The server let Yoink take the first pieces, then blocked the rest at the same point every time. This site only releases the video as far as it has really been watched, so a download that runs ahead of playback is stopped on purpose — waiting and retrying will not move past it.';
+  else if (forbidden)
+    hint = ' The server refused. Video links often expire after a few minutes: reload the video page, play the video, then open Yoink and try again straight away.';
+  else if (slowDowns >= SLOW_RETRIES)
+    hint = ' The server kept asking Yoink to slow down. Wait a few minutes, then try again.';
   throw new Error(`${lastErr.message} while fetching ${url}.${hint}`);
 }
 
@@ -143,9 +159,18 @@ async function spoofPageHeaders(on) {
   if (!chrome.declarativeNetRequest) return;
   const RULE_ID = 4711;
   const addRules = [];
-  if (on && PAGE) {
-    const requestHeaders = [{ header: 'referer', operation: 'set', value: PAGE }];
+  const requestHeaders = [];
+  if (on && params.has('ref')) {
+    // Yoink saw the player's own request: say exactly what it said, no more.
+    const ref = params.get('ref'), origin = params.get('origin');
+    if (ref) requestHeaders.push({ header: 'referer', operation: 'set', value: ref });
+    requestHeaders.push(origin ? { header: 'origin', operation: 'set', value: origin } : { header: 'origin', operation: 'remove' });
+  } else if (on && PAGE) {
+    // Otherwise the best guess is the page the video was found on.
+    requestHeaders.push({ header: 'referer', operation: 'set', value: PAGE });
     try { requestHeaders.push({ header: 'origin', operation: 'set', value: new URL(PAGE).origin }); } catch {}
+  }
+  if (requestHeaders.length) {
     addRules.push({
       id: RULE_ID, priority: 1,
       action: { type: 'modifyHeaders', requestHeaders },

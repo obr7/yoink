@@ -35,8 +35,29 @@ function header(headers, name) {
   return h ? h.value : '';
 }
 
+// Which page each request said it came from. A video inside an embedded player
+// comes from the player's own site, not from the page in the address bar, and many
+// video hosts answer "403 Forbidden" unless a download says the same thing.
+const WATCHED = { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest', 'other', 'object'] };
+const sent = new Map(); // requestId -> { referer, origin }
+
+chrome.webRequest.onSendHeaders.addListener(
+  (details) => {
+    if (details.tabId < 0) return;
+    sent.set(details.requestId, {
+      referer: header(details.requestHeaders, 'referer'),
+      origin: header(details.requestHeaders, 'origin'),
+    });
+  },
+  WATCHED,
+  ['requestHeaders', 'extraHeaders']
+);
+chrome.webRequest.onCompleted.addListener((d) => sent.delete(d.requestId), WATCHED);
+chrome.webRequest.onErrorOccurred.addListener((d) => sent.delete(d.requestId), WATCHED);
+
 chrome.webRequest.onHeadersReceived.addListener(
   (details) => {
+    const from = sent.get(details.requestId);
     if (details.tabId < 0 || details.statusCode >= 400) return;
     const type = header(details.responseHeaders, 'content-type').split(';')[0].trim();
     const match = MEDIA_TYPES.find(([re]) => re.test(type));
@@ -50,12 +71,14 @@ chrome.webRequest.onHeadersReceived.addListener(
 
     load(details.tabId).then((items) => {
       if (items.some((i) => i.url === details.url)) return;
-      items.push({ url: details.url, kind, mime: type, size, source: 'network' });
+      const item = { url: details.url, kind, mime: type, size, source: 'network' };
+      if (from) Object.assign(item, { referer: from.referer, origin: from.origin });
+      items.push(item);
       if (items.length > MAX_PER_TAB) items.shift();
       return save(details.tabId, items);
     });
   },
-  { urls: ['<all_urls>'], types: ['media', 'xmlhttprequest', 'other', 'object'] },
+  WATCHED,
   ['responseHeaders']
 );
 

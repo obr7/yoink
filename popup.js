@@ -99,6 +99,8 @@ function badgeText(it) {
 // Streams are joined from many pieces, which takes a while, so it runs in its own tab.
 function openStreamDownloader(it) {
   const q = new URLSearchParams({ url: it.url, page: it.page || tab.url, title: tab.title || 'video' });
+  // What the site's own player sent when it loaded this stream, when Yoink saw it.
+  if (it.referer !== undefined) { q.set('ref', it.referer); q.set('origin', it.origin || ''); }
   chrome.tabs.create({ url: chrome.runtime.getURL(`downloader.html?${q}`) });
 }
 
@@ -128,7 +130,7 @@ async function scan() {
   const net = (await chrome.runtime.sendMessage({ type: 'getNetworkMedia', tabId: tab.id })) || [];
   for (const it of net) {
     const existing = byUrl.get(it.url);
-    if (existing) Object.assign(existing, { size: it.size, mime: it.mime });
+    if (existing) Object.assign(existing, { size: it.size, mime: it.mime, referer: it.referer, origin: it.origin });
     else byUrl.set(it.url, it);
   }
 
